@@ -47,37 +47,64 @@ class DatabaseHelper {
     return _database!;
   }
 
-  Future<Database> _initDatabase() async {
-    final dbPath = await getDatabasesPath();
-    final path = join(dbPath, 'wasa3ly.db');
+  
+  
+Future<Database> _initDatabase() async {
+  final dbPath = await getDatabasesPath();
+  final path = join(dbPath, 'wasa3ly.db');
 
-    return await openDatabase(
-      path,
-      version: 2,
+  return await openDatabase(
+    path,
+    version: 4,
 
-      // Create a new database
-      onCreate: (db, version) async {
+    onCreate: (db, version) async {
+      await db.execute('''
+        CREATE TABLE students(
+          id TEXT NOT NULL,
+          plate TEXT NOT NULL,
+          uid TEXT,
+          PRIMARY KEY (id, plate)
+        )
+      ''');
+    },
+
+    onUpgrade: (db, oldVersion, newVersion) async {
+      if (oldVersion < 2) {
+        await db.execute(
+          'ALTER TABLE students ADD COLUMN uid TEXT',
+        );
+      }
+
+      if (oldVersion < 4) {
         await db.execute('''
-          CREATE TABLE students(
-            id TEXT PRIMARY KEY,
+          CREATE TABLE students_new(
+            id TEXT NOT NULL,
             plate TEXT NOT NULL,
-            uid TEXT
+            uid TEXT,
+            PRIMARY KEY (id, plate)
           )
         ''');
-      },
 
-      // Upgrade an existing database
-      onUpgrade: (db, oldVersion, newVersion) async {
-        if (oldVersion < 2) {
-          await db.execute(
-            'ALTER TABLE students ADD COLUMN uid TEXT',
-          );
-        }
-      },
-    );
-  }
+        await db.execute('''
+          INSERT OR IGNORE INTO students_new (id, plate, uid)
+          SELECT id, plate, uid FROM students
+        ''');
+
+        await db.execute('DROP TABLE students');
+
+        await db.execute('''
+          ALTER TABLE students_new RENAME TO students
+        ''');
+      }
+    },
+  );
+}
+
+
 
   // Insert a student
+  
+  // Insert a student vehicle
   Future<int> insertStudent(Student student) async {
     final db = await database;
 
@@ -95,6 +122,7 @@ class DatabaseHelper {
       'students',
       where: 'id = ?',
       whereArgs: [id],
+      limit: 1,
     );
 
     if (result.isEmpty) return null;
@@ -102,8 +130,24 @@ class DatabaseHelper {
     return Student.fromMap(result.first);
   }
 
-  // Find a student using Firebase UID
+  // Find one vehicle using Firebase UID
   Future<Student?> getStudentByUid(String uid) async {
+    final db = await database;
+
+    final result = await db.query(
+      'students',
+      where: 'uid = ?',
+      whereArgs: [uid],
+      limit: 1,
+    );
+
+    if (result.isEmpty) return null;
+
+    return Student.fromMap(result.first);
+  }
+
+  // Get all vehicles belonging to one student
+  Future<List<Student>> getStudentsByUid(String uid) async {
     final db = await database;
 
     final result = await db.query(
@@ -112,9 +156,7 @@ class DatabaseHelper {
       whereArgs: [uid],
     );
 
-    if (result.isEmpty) return null;
-
-    return Student.fromMap(result.first);
+    return result.map((map) => Student.fromMap(map)).toList();
   }
 
   // Get all students
@@ -124,5 +166,20 @@ class DatabaseHelper {
     final result = await db.query('students');
 
     return result.map((map) => Student.fromMap(map)).toList();
+  }
+
+  // Find a student using vehicle plate
+  Future<Student?> getStudentByPlate(String plate) async {
+    final db = await database;
+
+    final result = await db.query(
+      'students',
+      where: 'plate = ?',
+      whereArgs: [plate],
+    );
+
+    if (result.isEmpty) return null;
+
+    return Student.fromMap(result.first);
   }
 }

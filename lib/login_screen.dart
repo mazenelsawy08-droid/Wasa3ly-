@@ -1,14 +1,20 @@
 
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
 import 'database_helper.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
+  final VoidCallback toggleLanguage;
+  final bool isArabic;
   final ValueChanged<Student> onLoginSuccess;
+
   const LoginScreen({
     super.key,
     required this.toggleTheme,
+    required this.toggleLanguage,
+    required this.isArabic,
     required this.onLoginSuccess,
   });
 
@@ -21,17 +27,17 @@ class _LoginScreenState extends State<LoginScreen> {
   final passwordController = TextEditingController();
 
   bool isLoading = false;
+  bool keepSignedIn = false;
 
   Future<void> loginUser() async {
     final email = emailController.text.trim();
     final password = passwordController.text;
+    final ar = widget.isArabic;
 
-    // Check that both fields are filled
     if (email.isEmpty || password.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please enter your email and password.'),
-        ),
+      showMessage(
+        ar ? 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' :
+        'Please enter your email and password.',
       );
       return;
     }
@@ -40,52 +46,62 @@ class _LoginScreenState extends State<LoginScreen> {
       isLoading = true;
     });
 
-    // Login using Firebase
-    final user = await AuthService().login(email, password);
-
-    if (!mounted) return;
-
-    if (user == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Login failed. Check your email and password.'),
-        ),
-      );
-
-      setState(() {
-        isLoading = false;
-      });
-      return;
-    }
-
-       // Find the student linked to this Firebase account
-    final student =
-        await DatabaseHelper.instance.getStudentByUid(user.uid);
-
-    if (!mounted) return;
-
-    // Check whether student information exists
-    if (student == null) {
-      await AuthService().logout();
+    try {
+      final user = await AuthService().login(email, password);
 
       if (!mounted) return;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No student information found for this account.',
-          ),
-        ),
+      if (user == null) {
+        showMessage(
+          ar ? 'فشل تسجيل الدخول. تحقق من بياناتك.' :
+          'Login failed. Check your email and password.',
+        );
+
+        setState(() => isLoading = false);
+        return;
+      }
+
+      final student =
+          await DatabaseHelper.instance.getStudentByUid(user.uid);
+
+      if (!mounted) return;
+
+      if (student == null) {
+        await AuthService().logout();
+
+        if (!mounted) return;
+
+        showMessage(
+          ar ? 'لم يتم العثور على بيانات الطالب لهذا الحساب.' :
+          'No student information found for this account.',
+        );
+
+        setState(() => isLoading = false);
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('keepSignedIn', keepSignedIn);
+
+      if (!mounted) return;
+
+      widget.onLoginSuccess(student);
+    } catch (error) {
+      if (!mounted) return;
+
+      showMessage(
+        ar ? 'حدث خطأ. حاول مرة أخرى.' :
+        'Something went wrong. Please try again.',
       );
 
-      setState(() {
-        isLoading = false;
-      });
-      return;
+      setState(() => isLoading = false);
     }
+  }
 
-    // Send the student information to the main app
-    widget.onLoginSuccess(student);
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
   @override
@@ -98,100 +114,114 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final ar = widget.isArabic;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('WASA3LY'),
-        actions: [
-          IconButton(
-            onPressed: widget.toggleTheme,
-            icon: const Icon(Icons.brightness_6),
-          ),
-        ],
-      ),
-
-      body: Center(
-        child: SingleChildScrollView(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Icon(
-                    Icons.directions_car_filled,
-                    size: 75,
-                    color: colors.primary,
-                  ),
-
-                  const SizedBox(height: 20),
-
-                  Text(
-                    'Welcome Back!',
-                    textAlign: TextAlign.center,
-                    style: Theme.of(context)
-                        .textTheme
-                        .headlineMedium
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-
-                  const SizedBox(height: 10),
-
-                  const Text(
-                    'Log in to your WASA3LY account.',
-                    textAlign: TextAlign.center,
-                  ),
-
-                  const SizedBox(height: 35),
-
-                  TextField(
-                    controller: emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    decoration: const InputDecoration(
-                      labelText: 'Email Address',
-                      prefixIcon: Icon(Icons.email_outlined),
-                      border: OutlineInputBorder(),
+    return Directionality(
+      textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('WASA3LY'),
+          actions: [
+            IconButton(
+              onPressed: widget.toggleLanguage,
+              icon: const Icon(Icons.language),
+              tooltip: ar ? 'English' : 'العربية',
+            ),
+            IconButton(
+              onPressed: widget.toggleTheme,
+              icon: const Icon(Icons.brightness_6),
+              tooltip: ar ? 'تغيير المظهر' : 'Change theme',
+            ),
+          ],
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.directions_car_filled,
+                      size: 75,
+                      color: colors.primary,
                     ),
-                  ),
-
-                  const SizedBox(height: 18),
-
-                  TextField(
-                    controller: passwordController,
-                    obscureText: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: Icon(Icons.lock_outline),
-                      border: OutlineInputBorder(),
+                    const SizedBox(height: 20),
+                    Text(
+                      ar ? 'مرحباً بعودتك!' : 'Welcome Back!',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
                     ),
-                  ),
-
-                  const SizedBox(height: 28),
-
-                  SizedBox(
-                    height: 54,
-                    child: ElevatedButton(
-                      onPressed: isLoading ? null : loginUser,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: colors.primary,
-                        foregroundColor: colors.onPrimary,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
+                    const SizedBox(height: 10),
+                    Text(
+                      ar
+                          ? 'سجل الدخول إلى حسابك في WASA3LY.'
+                          : 'Log in to your WASA3LY account.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 35),
+                    TextField(
+                      controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: ar ? 'البريد الإلكتروني' : 'Email Address',
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        border: const OutlineInputBorder(),
                       ),
-                      child: isLoading
-                          ? const CircularProgressIndicator()
-                          : const Text(
-                              'Log In',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: passwordController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: ar ? 'كلمة المرور' : 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      value: keepSignedIn,
+                      onChanged: (value) {
+                        setState(() {
+                          keepSignedIn = value ?? false;
+                        });
+                      },
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        ar ? 'ابقني مسجلاً للدخول' : 'Keep Me Signed In',
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 54,
+                      child: ElevatedButton(
+                        onPressed: isLoading ? null : loginUser,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: colors.primary,
+                          foregroundColor: colors.onPrimary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: isLoading
+                            ? const CircularProgressIndicator()
+                            : Text(
+                                ar ? 'تسجيل الدخول' : 'Log In',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
