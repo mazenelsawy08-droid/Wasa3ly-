@@ -6,7 +6,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'firebase_options.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'auth_service.dart';
-
+import 'login_screen.dart';
+import 'package:flutter/services.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
@@ -19,6 +20,10 @@ print('FIREBASE CONNECTED SUCCESSFULLY!');
 }
 
 // MAIN APPLICATION + DARK MODE
+
+
+ // MAIN APPLICATION + DARK MODE
+
 class Wasa3lyApp extends StatefulWidget {
   const Wasa3lyApp({super.key});
 
@@ -28,12 +33,19 @@ class Wasa3lyApp extends StatefulWidget {
 
 class _Wasa3lyAppState extends State<Wasa3lyApp> {
   ThemeMode _themeMode = ThemeMode.dark;
+  bool isArabic = false;
 
   void toggleTheme() {
     setState(() {
       _themeMode = _themeMode == ThemeMode.dark
           ? ThemeMode.light
           : ThemeMode.dark;
+    });
+  }
+
+  void toggleLanguage() {
+    setState(() {
+      isArabic = !isArabic;
     });
   }
 
@@ -61,8 +73,137 @@ class _Wasa3lyAppState extends State<Wasa3lyApp> {
 
       themeMode: _themeMode,
 
-      home: RegisterScreen(
+      home: WelcomeScreen(
         toggleTheme: toggleTheme,
+        isArabic: isArabic,
+        toggleLanguage: toggleLanguage,
+      ),
+    );
+  }
+}
+
+// WELCOME SCREEN
+
+class WelcomeScreen extends StatelessWidget {
+  final VoidCallback toggleTheme;
+  final bool isArabic;
+  final VoidCallback toggleLanguage;
+
+  const WelcomeScreen({
+    super.key,
+    required this.toggleTheme,
+    required this.isArabic,
+    required this.toggleLanguage,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+
+    return Directionality(
+      textDirection:
+          isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          actions: [
+            IconButton(
+              onPressed: toggleLanguage,
+              icon: const Icon(Icons.language),
+              tooltip: isArabic ? 'English' : 'العربية',
+            ),
+            IconButton(
+              onPressed: toggleTheme,
+              icon: const Icon(Icons.brightness_6),
+              tooltip: isArabic ? 'تغيير المظهر' : 'Change theme',
+            ),
+          ],
+        ),
+
+        body: Center(
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 420),
+              child: Padding(
+                padding: const EdgeInsets.all(28),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.directions_car_filled,
+                      size: 100,
+                      color: colors.primary,
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    Text(
+                      'WASA3LY',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme
+                          .headlineLarge
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+
+                    const SizedBox(height: 55),
+
+                    SizedBox(
+                      height: 55,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => LoginScreen(
+                                toggleTheme: toggleTheme,
+                                onLoginSuccess: (student) {
+                                  Navigator.pushReplacement(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) => HomeScreen(
+                                        student: student,
+                                        toggleTheme: toggleTheme,
+                                      ),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          isArabic ? 'تسجيل الدخول' : 'Sign In',
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: 18),
+
+                    SizedBox(
+                      height: 55,
+                      child: OutlinedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => RegisterScreen(
+                                toggleTheme: toggleTheme,
+                              ),
+                            ),
+                          );
+                        },
+                        child: Text(
+                          isArabic ? 'إنشاء حساب' : 'Create Account',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -109,75 +250,118 @@ class _RegisterScreenState extends State<RegisterScreen> {
 // Text field controllers
 
 
-  Future<void> registerStudent() async {
-    final id = idController.text.trim();
-    final letters = lettersController.text.trim().toUpperCase();
-    final numbers = numbersController.text.trim();
+  
+Future<void> registerStudent() async {
+  final id = idController.text.trim();
+  final letters = lettersController.text.trim().toUpperCase();
+  final numbers = numbersController.text.trim();
+  final email = emailController.text.trim();
+  final password = passwordController.text;
 
-    if (id.isEmpty || letters.isEmpty || numbers.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please complete all fields.'),
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      isSaving = true;
-    });
-
-    final student = Student(
-      id: id,
-      plate: '$letters$numbers',
+  // Check that all fields are filled
+  if (id.isEmpty ||
+      letters.isEmpty ||
+      numbers.isEmpty ||
+      email.isEmpty ||
+      password.isEmpty) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Please complete all fields.'),
+      ),
     );
+    return;
+  }
 
-    try {
-      final existingStudent =
-          await DatabaseHelper.instance.getStudentById(id);
+  // Check password length
+  if (password.length < 6) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Password must be at least 6 characters.'),
+      ),
+    );
+    return;
+  }
 
-      if (existingStudent != null) {
-        if (!mounted) return;
+  setState(() {
+    isSaving = true;
+  });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('This University ID is already registered.'),
-          ),
-        );
 
-        setState(() {
-          isSaving = false;
-        });
-        return;
-      }
+  try {
+    // Check whether University ID already exists
+    final existingStudent =
+        await DatabaseHelper.instance.getStudentById(id);
 
-      await DatabaseHelper.instance.insertStudent(student);
+    if (!mounted) return;
 
-      if (!mounted) return;
-
-      Navigator.pushReplacement(
-        context,
-        MaterialPageRoute(
-          builder: (context) => HomeScreen(
-            student: student,
-            toggleTheme: widget.toggleTheme,
-          ),
-        ),
-      );
-    } catch (error) {
-      if (!mounted) return;
-
+    if (existingStudent != null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Something went wrong. Please try again.'),
+          content: Text('This University ID is already registered.'),
         ),
       );
 
       setState(() {
         isSaving = false;
       });
+      return;
     }
+
+    // Create Firebase account
+    final user = await AuthService().register(email, password);
+
+    if (!mounted) return;
+
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Registration failed. Please check your email and try again.',
+          ),
+        ),
+      );
+
+      setState(() {
+        isSaving = false;
+      });
+      return;
+    }
+        // Create student with Firebase UID
+    final student = Student(
+      id: id,
+      plate: '$letters$numbers',
+      uid: user.uid,
+    );
+
+    // Save student information locally
+    await DatabaseHelper.instance.insertStudent(student);
+
+    if (!mounted) return;
+
+    // Navigate to dashboard
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => HomeScreen(
+          student: student,
+          toggleTheme: widget.toggleTheme,
+        ),
+      ),
+    );
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Something went wrong. Please try again.'),
+      ),
+    );
+
+    setState(() {
+      isSaving = false;
+    });
   }
+}
 
   @override
 void dispose() {
@@ -281,17 +465,21 @@ const SizedBox(height: 18),
 
                   const SizedBox(height: 18),
 
-                  TextField(
-                    controller: lettersController,
-                    textCapitalization: TextCapitalization.characters,
-                    decoration: const InputDecoration(
-                      labelText: 'Plate Letters',
-                      prefixIcon: Icon(Icons.text_fields),
-                      border: OutlineInputBorder(),
-                    ),
-                  ),
-
-                  const SizedBox(height: 18),
+                 TextField(
+  controller: lettersController,
+  keyboardType: TextInputType.text,
+  textDirection: TextDirection.rtl,
+  inputFormatters: [
+    FilteringTextInputFormatter.allow(
+      RegExp(r'[\u0600-\u06FF]'),
+    ),
+  ],
+  decoration: const InputDecoration(
+    labelText: 'حروف اللوحة',
+    prefixIcon: Icon(Icons.text_fields),
+    border: OutlineInputBorder(),
+  ),
+),
 
                   TextField(
                     controller: numbersController,
@@ -305,6 +493,8 @@ const SizedBox(height: 18),
 
                   const SizedBox(height: 28),
 
+                 
+                  
                   SizedBox(
                     height: 54,
                     child: ElevatedButton(
@@ -327,6 +517,35 @@ const SizedBox(height: 18),
                             ),
                     ),
                   ),
+
+                  const SizedBox(height: 16),
+
+                  TextButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => LoginScreen(
+                            toggleTheme: widget.toggleTheme,
+                            onLoginSuccess: (student) {
+                              Navigator.pushReplacement(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => HomeScreen(
+                                    student: student,
+                                    toggleTheme: widget.toggleTheme,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text(
+                      'Already have an account? Log in',
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -337,15 +556,17 @@ const SizedBox(height: 18),
   }
 }
 
-// HOME SCREEN
+
+
+ // HOME SCREEN
 class HomeScreen extends StatefulWidget {
   final Student? student;
   final VoidCallback toggleTheme;
 
   const HomeScreen({
     super.key,
-   this.student,
-     required this.toggleTheme,
+    this.student,
+    required this.toggleTheme,
   });
 
   @override
@@ -353,24 +574,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  List<Student> students = [];
-
-  @override
-  void initState() {
-    super.initState();
-    loadStudents();
-  }
-
-  Future<void> loadStudents() async {
-    final data = await DatabaseHelper.instance.getAllStudents();
-
-    if (!mounted) return;
-
-    setState(() {
-      students = data;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -428,55 +631,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     ListTile(
                       leading: const Icon(Icons.school_outlined),
                       title: const Text('University ID'),
-                      subtitle: Text(widget.student!.id),
+                      subtitle: Text(widget.student?.id ?? 'Not available'),
                     ),
 
                     ListTile(
                       leading: const Icon(Icons.directions_car_outlined),
                       title: const Text('Vehicle Plate'),
-                      subtitle: Text(widget.student!.plate),
+                      subtitle: Text(widget.student?.plate ?? 'Not available'),
                     ),
                   ],
                 ),
               ),
-            ),
-
-            const SizedBox(height: 25),
-
-            Text(
-              'Registered Students',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-
-            const SizedBox(height: 12),
-
-            Expanded(
-              child: students.isEmpty
-                  ? const Center(
-                      child: Text('No registered students yet.'),
-                    )
-                  : ListView.builder(
-                      itemCount: students.length,
-                      itemBuilder: (context, index) {
-                        final student = students[index];
-
-                        return Card(
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              child: Text('${index + 1}'),
-                            ),
-                            title: Text(
-                              'Student ID: ${student.id}',
-                            ),
-                            subtitle: Text(
-                              'Vehicle Plate: ${student.plate}',
-                            ),
-                          ),
-                        );
-                      },
-                    ),
             ),
           ],
         ),

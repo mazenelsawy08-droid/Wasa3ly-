@@ -6,16 +6,19 @@ import 'package:path/path.dart';
 class Student {
   final String id;
   final String plate;
+  final String? uid;
 
   Student({
     required this.id,
     required this.plate,
+    this.uid,
   });
 
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'plate': plate,
+      'uid': uid,
     };
   }
 
@@ -23,6 +26,7 @@ class Student {
     return Student(
       id: map['id'] as String,
       plate: map['plate'] as String,
+      uid: map['uid'] as String?,
     );
   }
 }
@@ -49,18 +53,31 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 1,
+      version: 2,
+
+      // Create a new database
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE students(
             id TEXT PRIMARY KEY,
-            plate TEXT NOT NULL
+            plate TEXT NOT NULL,
+            uid TEXT
           )
         ''');
+      },
+
+      // Upgrade an existing database
+      onUpgrade: (db, oldVersion, newVersion) async {
+        if (oldVersion < 2) {
+          await db.execute(
+            'ALTER TABLE students ADD COLUMN uid TEXT',
+          );
+        }
       },
     );
   }
 
+  // Insert a student
   Future<int> insertStudent(Student student) async {
     final db = await database;
 
@@ -70,6 +87,7 @@ class DatabaseHelper {
     );
   }
 
+  // Find a student using University ID
   Future<Student?> getStudentById(String id) async {
     final db = await database;
 
@@ -84,6 +102,22 @@ class DatabaseHelper {
     return Student.fromMap(result.first);
   }
 
+  // Find a student using Firebase UID
+  Future<Student?> getStudentByUid(String uid) async {
+    final db = await database;
+
+    final result = await db.query(
+      'students',
+      where: 'uid = ?',
+      whereArgs: [uid],
+    );
+
+    if (result.isEmpty) return null;
+
+    return Student.fromMap(result.first);
+  }
+
+  // Get all students
   Future<List<Student>> getAllStudents() async {
     final db = await database;
 
