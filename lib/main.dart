@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,6 +8,7 @@ import 'login_screen.dart';
 import 'supabase_service.dart';
 import 'chat_screen.dart';
 import 'inbox_screen.dart';
+import 'google_maps_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,32 +44,33 @@ class _Wasa3lyAppState extends State<Wasa3lyApp> {
   }
 
   Future<void> loadAppSettings() async {
-  final prefs = await SharedPreferences.getInstance();
+    final prefs = await SharedPreferences.getInstance();
 
-  final savedLanguage = prefs.getBool('isArabic') ?? false;
-  final keepSignedIn = prefs.getBool('keepSignedIn') ?? false;
+    final savedLanguage = prefs.getBool('isArabic') ?? false;
+    final keepSignedIn = prefs.getBool('keepSignedIn') ?? false;
 
-  Student? student;
-  final user = Supabase.instance.client.auth.currentUser;
+    Student? student;
+    final user = Supabase.instance.client.auth.currentUser;
 
-  if (keepSignedIn && user != null) {
-    student = await DatabaseHelper.instance.getStudentByUid(user.id);
+    if (keepSignedIn && user != null) {
+      student = await DatabaseHelper.instance.getStudentByUid(user.id);
 
-    if (student == null) {
+      if (student == null) {
+        await Supabase.instance.client.auth.signOut();
+      }
+    } else if (user != null && !keepSignedIn) {
       await Supabase.instance.client.auth.signOut();
     }
-  } else if (user != null && !keepSignedIn) {
-    await Supabase.instance.client.auth.signOut();
+
+    if (!mounted) return;
+
+    setState(() {
+      isArabic = savedLanguage;
+      _initialStudent = student;
+      _isReady = true;
+    });
   }
 
-  if (!mounted) return;
-
-  setState(() {
-    isArabic = savedLanguage;
-    _initialStudent = student;
-    _isReady = true;
-  });
-}
   void toggleTheme() {
     setState(() {
       _themeMode = _themeMode == ThemeMode.dark
@@ -294,99 +295,97 @@ class _RegisterScreenState extends State<RegisterScreen> {
     widget.toggleLanguage();
   }
 
-  
-Future<void> registerStudent() async {
-  final id = idController.text.trim();
-  final letters = lettersController.text.trim().toUpperCase();
-  final numbers = numbersController.text.trim();
-  final email = emailController.text.trim();
-  final password = passwordController.text;
+  Future<void> registerStudent() async {
+    final id = idController.text.trim();
+    final letters = lettersController.text.trim().toUpperCase();
+    final numbers = numbersController.text.trim();
+    final email = emailController.text.trim();
+    final password = passwordController.text;
 
-  if (id.isEmpty ||
-      letters.isEmpty ||
-      numbers.isEmpty ||
-      email.isEmpty ||
-      password.isEmpty) {
-    showMessage(
-      isArabic
-          ? 'يرجى ملء جميع الحقول.'
-          : 'Please complete all fields.',
-    );
-    return;
-  }
-
-  if (password.length < 6) {
-    showMessage(
-      isArabic
-          ? 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.'
-          : 'Password must be at least 6 characters.',
-    );
-    return;
-  }
-
-  setState(() => isSaving = true);
-
-  try {
-    final existingStudent =
-        await DatabaseHelper.instance.getStudentById(id);
-
-    if (existingStudent != null) {
+    if (id.isEmpty ||
+        letters.isEmpty ||
+        numbers.isEmpty ||
+        email.isEmpty ||
+        password.isEmpty) {
       showMessage(
         isArabic
-            ? 'هذا الرقم الجامعي مسجل بالفعل.'
-            : 'This University ID is already registered.',
+            ? 'يرجى ملء جميع الحقول.'
+            : 'Please complete all fields.',
       );
-      setState(() => isSaving = false);
       return;
     }
 
-    final user = await AuthService().register(email, password);
-
-    if (user == null) {
-      throw Exception('Supabase registration returned no user.');
+    if (password.length < 6) {
+      showMessage(
+        isArabic
+            ? 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.'
+            : 'Password must be at least 6 characters.',
+      );
+      return;
     }
 
-    if (!mounted) return;
+    setState(() => isSaving = true);
 
-    final student = Student(
-      id: id,
-      plate: '$letters$numbers',
-      uid: user.id,
-    );
+    try {
+      final existingStudent =
+          await DatabaseHelper.instance.getStudentById(id);
 
-    await SupabaseService.addVehicle(student.plate);
-    await DatabaseHelper.instance.insertStudent(student);
+      if (existingStudent != null) {
+        showMessage(
+          isArabic
+              ? 'هذا الرقم الجامعي مسجل بالفعل.'
+              : 'This University ID is already registered.',
+        );
+        setState(() => isSaving = false);
+        return;
+      }
 
-    if (!mounted) return;
+      final user = await AuthService().register(email, password);
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('keepSignedIn', true);
+      if (user == null) {
+        throw Exception('Supabase registration returned no user.');
+      }
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(
-        builder: (context) => HomeScreen(
-          student: student,
-          toggleTheme: widget.toggleTheme,
-          toggleLanguage: widget.toggleLanguage,
-          isArabic: isArabic,
+      final student = Student(
+        id: id,
+        plate: '$letters$numbers',
+        uid: user.id,
+      );
+
+      await SupabaseService.addVehicle(student.plate);
+      await DatabaseHelper.instance.insertStudent(student);
+
+      if (!mounted) return;
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('keepSignedIn', true);
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (context) => HomeScreen(
+            student: student,
+            toggleTheme: widget.toggleTheme,
+            toggleLanguage: widget.toggleLanguage,
+            isArabic: isArabic,
+          ),
         ),
-      ),
-      (route) => false,
-    );
-  } catch (error) {
-    if (!mounted) return;
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
 
-    print('FULL REGISTRATION ERROR: $error');
+      print('FULL REGISTRATION ERROR: $error');
 
-    showMessage('Registration error: $error');
+      showMessage('Registration error: $error');
 
-    setState(() => isSaving = false);
+      setState(() => isSaving = false);
+    }
   }
-}
-
 
   void showMessage(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
@@ -574,8 +573,6 @@ Future<void> registerStudent() async {
                                   ?.copyWith(fontWeight: FontWeight.bold),
                             ),
                             const SizedBox(height: 18),
-
-                            // Exactly ONE plate-letters label and input.
                             sectionLabel(
                               isArabic ? 'حروف اللوحة' : 'Plate Letters',
                             ),
@@ -594,8 +591,6 @@ Future<void> registerStudent() async {
                               ),
                             ),
                             const SizedBox(height: 16),
-
-                            // Exactly ONE plate-numbers label and input.
                             sectionLabel(
                               isArabic ? 'أرقام اللوحة' : 'Plate Numbers',
                             ),
@@ -714,10 +709,8 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Student> myVehicles = [];
   bool isLoadingVehicles = true;
 
-  final TextEditingController lettersController =
-      TextEditingController();
-  final TextEditingController numbersController =
-      TextEditingController();
+  final TextEditingController lettersController = TextEditingController();
+  final TextEditingController numbersController = TextEditingController();
 
   Student? foundStudent;
   String? searchMessage;
@@ -743,49 +736,48 @@ class _HomeScreenState extends State<HomeScreen> {
     widget.toggleLanguage();
   }
 
-  
-Future<void> loadMyVehicles() async {
-  final user = Supabase.instance.client.auth.currentUser;
+  Future<void> loadMyVehicles() async {
+    final user = Supabase.instance.client.auth.currentUser;
 
-  if (user == null) {
-    if (!mounted) return;
-    setState(() => isLoadingVehicles = false);
-    return;
-  }
+    if (user == null) {
+      if (!mounted) return;
+      setState(() => isLoadingVehicles = false);
+      return;
+    }
 
-  try {
-    final vehicles = await SupabaseService.getMyVehicles();
+    try {
+      final vehicles = await SupabaseService.getMyVehicles();
 
-    final loadedVehicles = vehicles.map((vehicle) {
-      return Student(
-        id: widget.student?.id ?? '',
-        plate: vehicle['plate'] as String,
-        uid: user.id,
-      );
-    }).toList();
+      final loadedVehicles = vehicles.map((vehicle) {
+        return Student(
+          id: widget.student?.id ?? '',
+          plate: vehicle['plate'] as String,
+          uid: user.id,
+        );
+      }).toList();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    setState(() {
-      myVehicles = loadedVehicles;
-      isLoadingVehicles = false;
-    });
-  } catch (error) {
-    if (!mounted) return;
+      setState(() {
+        myVehicles = loadedVehicles;
+        isLoadingVehicles = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
 
-    setState(() => isLoadingVehicles = false);
+      setState(() => isLoadingVehicles = false);
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          isArabic
-              ? 'تعذر تحميل السيارات.'
-              : 'Could not load your vehicles.',
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic
+                ? 'تعذر تحميل السيارات.'
+                : 'Could not load your vehicles.',
+          ),
         ),
-      ),
-    );
+      );
+    }
   }
-}
 
   Future<void> searchVehicle() async {
     final letters = lettersController.text.trim();
@@ -878,6 +870,26 @@ Future<void> loadMyVehicles() async {
     }
   }
 
+  Future<void> openGoogleMaps() async {
+    try {
+      await GoogleMapsService.searchLocation(
+        'University of East London Egypt',
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isArabic
+                ? 'تعذر فتح خرائط جوجل'
+                : 'Could not open Google Maps',
+          ),
+        ),
+      );
+    }
+  }
+
   Future<void> logout() async {
     setState(() {
       isLoggingOut = true;
@@ -934,37 +946,53 @@ Future<void> loadMyVehicles() async {
             'WASA3LY',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
-         actions: [
-  IconButton(
-    tooltip: isArabic ? 'رسائلي' : 'Inbox',
-    icon: const Icon(Icons.inbox_outlined),
-    onPressed: () {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => InboxScreen(
-            isArabic: isArabic,
-          ),
-        ),
-      );
-    },
-  ),
-  IconButton(
-    onPressed: changeLanguage,
-    icon: const Icon(Icons.language),
-    tooltip: isArabic ? 'English' : 'العربية',
-  ),
-  IconButton(
-    onPressed: widget.toggleTheme,
-    icon: const Icon(Icons.brightness_6),
-    tooltip: isArabic ? 'تغيير المظهر' : 'Change theme',
-  ),
-  IconButton(
-    onPressed: isLoggingOut ? null : logout,
-    icon: const Icon(Icons.logout),
-    tooltip: isArabic ? 'تسجيل الخروج' : 'Log out',
-  ),
-],
+
+          // HOME SCREEN ACTIONS
+          actions: [
+            // GOOGLE MAPS
+            IconButton(
+              tooltip: isArabic ? 'خرائط جوجل' : 'Google Maps',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: openGoogleMaps,
+            ),
+
+            // INBOX
+            IconButton(
+              tooltip: isArabic ? 'رسائلي' : 'Inbox',
+              icon: const Icon(Icons.inbox_outlined),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => InboxScreen(
+                      isArabic: isArabic,
+                    ),
+                  ),
+                );
+              },
+            ),
+
+            // LANGUAGE
+            IconButton(
+              onPressed: changeLanguage,
+              icon: const Icon(Icons.language),
+              tooltip: isArabic ? 'English' : 'العربية',
+            ),
+
+            // THEME
+            IconButton(
+              onPressed: widget.toggleTheme,
+              icon: const Icon(Icons.brightness_6),
+              tooltip: isArabic ? 'تغيير المظهر' : 'Change theme',
+            ),
+
+            // LOGOUT
+            IconButton(
+              onPressed: isLoggingOut ? null : logout,
+              icon: const Icon(Icons.logout),
+              tooltip: isArabic ? 'تسجيل الخروج' : 'Log out',
+            ),
+          ],
         ),
         body: Padding(
           padding: const EdgeInsets.all(20),
@@ -1074,9 +1102,9 @@ Future<void> loadMyVehicles() async {
                         controller: lettersController,
                         textAlign: TextAlign.center,
                         textDirection: TextDirection.rtl,
-                        decoration: InputDecoration(
+                        decoration: const InputDecoration(
                           hintText: 'مثال: س م ن',
-                          border: const OutlineInputBorder(),
+                          border: OutlineInputBorder(),
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -1191,62 +1219,61 @@ class _AddVehicleScreenState extends State<AddVehicleScreen> {
 
   bool isSaving = false;
 
- 
-Future<void> saveVehicle() async {
-  final letters = lettersController.text.trim().toUpperCase();
-  final numbers = numbersController.text.trim();
+  Future<void> saveVehicle() async {
+    final letters = lettersController.text.trim().toUpperCase();
+    final numbers = numbersController.text.trim();
 
-  if (letters.isEmpty || numbers.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          widget.isArabic
-              ? 'يرجى إدخال حروف وأرقام اللوحة.'
-              : 'Please enter plate letters and numbers.',
+    if (letters.isEmpty || numbers.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isArabic
+                ? 'يرجى إدخال حروف وأرقام اللوحة.'
+                : 'Please enter plate letters and numbers.',
+          ),
         ),
-      ),
-    );
-    return;
-  }
-
-  setState(() => isSaving = true);
-
-  try {
-    final plate = '$letters$numbers';
-    final user = Supabase.instance.client.auth.currentUser;
-
-    if (user == null) {
-      throw Exception('Please log in first.');
+      );
+      return;
     }
 
-    final vehicle = Student(
-      id: widget.student.id,
-      plate: plate,
-      uid: user.id,
-    );
+    setState(() => isSaving = true);
 
-    await SupabaseService.addVehicle(plate);
-    await DatabaseHelper.instance.insertStudent(vehicle);
+    try {
+      final plate = '$letters$numbers';
+      final user = Supabase.instance.client.auth.currentUser;
 
-    if (!mounted) return;
+      if (user == null) {
+        throw Exception('Please log in first.');
+      }
 
-    Navigator.pop(context, true);
-  } catch (error) {
-    if (!mounted) return;
+      final vehicle = Student(
+        id: widget.student.id,
+        plate: plate,
+        uid: user.id,
+      );
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          widget.isArabic
-              ? 'تعذر تسجيل السيارة. قد تكون اللوحة مسجلة بالفعل.'
-              : 'Could not register vehicle. The plate may already be registered.',
+      await SupabaseService.addVehicle(plate);
+      await DatabaseHelper.instance.insertStudent(vehicle);
+
+      if (!mounted) return;
+
+      Navigator.pop(context, true);
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isArabic
+                ? 'تعذر تسجيل السيارة. قد تكون اللوحة مسجلة بالفعل.'
+                : 'Could not register vehicle. The plate may already be registered.',
+          ),
         ),
-      ),
-    );
+      );
 
-    setState(() => isSaving = false);
+      setState(() => isSaving = false);
+    }
   }
-}
 
   @override
   void dispose() {
