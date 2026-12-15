@@ -56,10 +56,14 @@ class _LoginScreenState extends State<LoginScreen> {
           ar ? 'فشل تسجيل الدخول. تحقق من بياناتك.' :
           'Login failed. Check your email and password.',
         );
-
         setState(() => isLoading = false);
         return;
       }
+
+      final tokenResult = await user.getIdTokenResult(true);
+      print('========== LOGIN ROLE CHECK ==========');
+      print('FIREBASE ROLE CLAIM: ${tokenResult.claims?['role']}');
+      print('========== LOGIN ROLE CHECK END ==========');
 
       final student =
           await DatabaseHelper.instance.getStudentByUid(user.uid);
