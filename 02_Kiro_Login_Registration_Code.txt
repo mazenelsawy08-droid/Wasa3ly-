@@ -1,0 +1,470 @@
+WASA3LY 
+PERSON: Kierollos peter
+ROLE: Login and student registration screens
+
+This document contains only the code sections assigned to this person.
+Each section is labelled with its original Dart filename and function/class.
+. kierollos owns the login and registration screen code that calls it.
+
+============================================================================
+login_screen.dart — complete LoginScreen
+============================================================================
+
+import 'package:flutter/material.dart';
+import 'auth_service.dart';
+import 'database_helper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class LoginScreen extends StatefulWidget {
+  final VoidCallback toggleTheme;
+  final VoidCallback toggleLanguage;
+  final bool isArabic;
+  final ValueChanged<Student> onLoginSuccess;
+
+  const LoginScreen({
+    super.key,
+    required this.toggleTheme,
+    required this.toggleLanguage,
+    required this.isArabic,
+    required this.onLoginSuccess,
+  });
+
+  @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
+
+  bool isLoading = false;
+  bool keepSignedIn = false;
+
+  Future<void> loginUser() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+    final ar = widget.isArabic;
+
+    if (email.isEmpty || password.isEmpty) {
+      showMessage(
+        ar ? 'يرجى إدخال البريد الإلكتروني وكلمة المرور.' :
+        'Please enter your email and password.',
+      );
+      return;
+    }
+
+    setState(() {
+      isLoading = true;
+    });
+
+    try {
+      final user = await AuthService().login(email, password);
+
+      if (!mounted) return;
+
+      if (user == null) {
+        showMessage(
+          ar ? 'فشل تسجيل الدخول. تحقق من بياناتك.' :
+          'Login failed. Check your email and password.',
+        );
+        setState(() => isLoading = false);
+        return;
+      }
+
+    
+
+     final student =
+    await DatabaseHelper.instance.getStudentByUid(user.id);
+
+      if (!mounted) return;
+
+      if (student == null) {
+        await AuthService().logout();
+
+        if (!mounted) return;
+
+        showMessage(
+          ar ? 'لم يتم العثور على بيانات الطالب لهذا الحساب.' :
+          'No student information found for this account.',
+        );
+
+        setState(() => isLoading = false);
+        return;
+      }
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('keepSignedIn', keepSignedIn);
+
+      if (!mounted) return;
+
+      widget.onLoginSuccess(student);
+    } catch (error) {
+      if (!mounted) return;
+
+      showMessage(
+        ar ? 'حدث خطأ. حاول مرة أخرى.' :
+        'Something went wrong. Please try again.',
+      );
+
+      setState(() => isLoading = false);
+    }
+  }
+
+  void showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    passwordController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ar = widget.isArabic;
+
+    return Directionality(
+      textDirection: ar ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('WASA3LY'),
+          actions: [
+            IconButton(
+              onPressed: widget.toggleLanguage,
+              icon: const Icon(Icons.language),
+              tooltip: ar ? 'English' : 'العربية',
+            ),
+            IconButton(
+              onPressed: widget.toggleTheme,
+              icon: const Icon(Icons.brightness_6),
+              tooltip: ar ? 'تغيير المظهر' : 'Change theme',
+            ),
+          ],
+        ),
+        body: Center(
+          child: SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Icon(
+                      Icons.directions_car_filled,
+                      size: 75,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      ar ? 'مرحباً بعودتك!' : 'Welcome Back!',
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context)
+                          .textTheme.headlineMedium
+                          ?.copyWith(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      ar
+                          ? 'سجل الدخول إلى حسابك في WASA3LY.'
+                          : 'Log in to your WASA3LY account.',
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 35),
+                    TextField(
+                      controller: emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      decoration: InputDecoration(
+                        labelText: ar ? 'البريد الإلكتروني' : 'Email Address',
+                        prefixIcon: const Icon(Icons.email_outlined),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    TextField(
+                      controller: passwordController,
+                      obscureText: true,
+                      decoration: InputDecoration(
+                        labelText: ar ? 'كلمة المرور' : 'Password',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        border: const OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      value: keepSignedIn,
+                      onChanged: (value) {
+                        setState(() {
+                          keepSignedIn = value ?? false;
+                        });
+                      },
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: Text(
+                        ar ? 'ابقني مسجلاً للدخول' : 'Keep Me Signed In',
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      height: 54,
+                      child: ElevatedButton(
+                        onPressed: isLoading ? null : loginUser,
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: colors.primary,
+                          foregroundColor: colors.onPrimary,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: isLoading
+                            ? const CircularProgressIndicator()
+                            : Text(
+                                ar ? 'تسجيل الدخول' : 'Log In',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+============================================================================
+main.dart — registration state, controllers and helper methods
+============================================================================
+
+// main.dart — _RegisterScreenState fields and controller setup
+final idController = TextEditingController();
+final lettersController = TextEditingController();
+final numbersController = TextEditingController();
+final emailController = TextEditingController();
+final passwordController = TextEditingController();
+
+bool isSaving = false;
+late bool isArabic;
+
+@override
+void initState() {
+  super.initState();
+  isArabic = widget.isArabic;
+}
+
+void changeLanguage() {
+  setState(() {
+    isArabic = !isArabic;
+  });
+  widget.toggleLanguage();
+}
+
+void showMessage(String message) {
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(content: Text(message)),
+  );
+}
+
+@override
+void dispose() {
+  idController.dispose();
+  lettersController.dispose();
+  numbersController.dispose();
+  emailController.dispose();
+  passwordController.dispose();
+  super.dispose();
+}
+
+============================================================================
+main.dart — registerStudent()
+============================================================================
+
+// main.dart — _RegisterScreenState.registerStudent()
+Future<void> registerStudent() async {
+  final id = idController.text.trim();
+  final letters = lettersController.text.trim().toUpperCase();
+  final numbers = numbersController.text.trim();
+  final email = emailController.text.trim();
+  final password = passwordController.text;
+
+  if (id.isEmpty ||
+      letters.isEmpty ||
+      numbers.isEmpty ||
+      email.isEmpty ||
+      password.isEmpty) {
+    showMessage(
+      isArabic
+          ? 'يرجى ملء جميع الحقول.'
+          : 'Please complete all fields.',
+    );
+    return;
+  }
+
+  if (password.length < 6) {
+    showMessage(
+      isArabic
+          ? 'يجب أن تكون كلمة المرور 6 أحرف على الأقل.'
+          : 'Password must be at least 6 characters.',
+    );
+    return;
+  }
+
+  setState(() => isSaving = true);
+
+  try {
+    final existingStudent =
+        await DatabaseHelper.instance.getStudentById(id);
+
+    if (existingStudent != null) {
+      showMessage(
+        isArabic
+            ? 'هذا الرقم الجامعي مسجل بالفعل.'
+            : 'This University ID is already registered.',
+      );
+      setState(() => isSaving = false);
+      return;
+    }
+
+    final user = await AuthService().register(email, password);
+
+    if (user == null) {
+      throw Exception('Supabase registration returned no user.');
+    }
+
+    if (!mounted) return;
+
+    final student = Student(
+      id: id,
+      plate: '$letters$numbers',
+      uid: user.id,
+    );
+
+    await SupabaseService.addVehicle(student.plate);
+    await DatabaseHelper.instance.insertStudent(student);
+
+    if (!mounted) return;
+
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('keepSignedIn', true);
+
+    if (!mounted) return;
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(
+        builder: (context) => HomeScreen(
+          student: student,
+          toggleTheme: widget.toggleTheme,
+          toggleLanguage: widget.toggleLanguage,
+          isArabic: isArabic,
+        ),
+      ),
+      (route) => false,
+    );
+  } catch (error) {
+    if (!mounted) return;
+
+    print('FULL REGISTRATION ERROR: $error');
+    showMessage('Registration error: $error');
+    setState(() => isSaving = false);
+  }
+}
+
+============================================================================
+main.dart — registration form fields
+============================================================================
+
+// main.dart — RegisterScreen: account and vehicle input fields
+// These are the actual TextField sections from the registration form.
+sectionLabel(isArabic ? 'البريد الإلكتروني' : 'Email Address'),
+TextField(
+  controller: emailController,
+  keyboardType: TextInputType.emailAddress,
+  decoration: fieldDecoration(
+    hint: isArabic ? 'أدخل بريدك الإلكتروني' : 'Enter your email',
+    icon: Icons.email_outlined,
+  ),
+),
+const SizedBox(height: 16),
+sectionLabel(isArabic ? 'كلمة المرور' : 'Password'),
+TextField(
+  controller: passwordController,
+  obscureText: true,
+  decoration: fieldDecoration(
+    hint: isArabic ? 'أدخل كلمة المرور' : 'Enter your password',
+    icon: Icons.lock_outline,
+  ),
+),
+const SizedBox(height: 16),
+sectionLabel(isArabic ? 'الرقم الجامعي' : 'University ID'),
+TextField(
+  controller: idController,
+  keyboardType: TextInputType.number,
+  decoration: fieldDecoration(
+    hint: isArabic ? 'أدخل رقمك الجامعي' : 'Enter your university ID',
+    icon: Icons.school_outlined,
+  ),
+),
+
+// Vehicle plate letters field
+sectionLabel(isArabic ? 'حروف اللوحة' : 'Plate Letters'),
+TextField(
+  controller: lettersController,
+  textAlign: TextAlign.center,
+  textDirection: TextDirection.rtl,
+  inputFormatters: [
+    FilteringTextInputFormatter.allow(
+      RegExp(r'[\u0621-\u064A]'),
+    ),
+  ],
+  decoration: fieldDecoration(
+    hint: 'مثال: سمن',
+    icon: Icons.directions_car_outlined,
+  ),
+),
+
+// Vehicle plate numbers field
+sectionLabel(isArabic ? 'أرقام اللوحة' : 'Plate Numbers'),
+TextField(
+  controller: numbersController,
+  keyboardType: TextInputType.number,
+  textAlign: TextAlign.center,
+  inputFormatters: [
+    FilteringTextInputFormatter.allow(
+      RegExp(r'[0-9\u0660-\u0669]'),
+    ),
+  ],
+  decoration: fieldDecoration(
+    hint: isArabic ? 'مثال: ١٢٣٤' : 'Example: 1234',
+    icon: Icons.pin_outlined,
+  ),
+),
+
+// Registration submit button
+SizedBox(
+  height: 54,
+  child: FilledButton(
+    onPressed: isSaving ? null : registerStudent,
+    child: isSaving
+        ? const SizedBox(
+            height: 22,
+            width: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          )
+        : Text(
+            isArabic ? 'تسجيل ومتابعة' : 'Register & Continue',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+  ),
+)
