@@ -1,0 +1,651 @@
+WASA3LY
+
+PERSON: Mahmoud
+ROLE: Vehicle search, chat and inbox communication
+
+This document contains only the code sections assigned to this person.
+Each section is labelled with its original Dart filename and function/class.
+
+============================================================================
+main.dart — searchVehicle()
+============================================================================
+
+// main.dart — _HomeScreenState.searchVehicle()
+Future<void> searchVehicle() async {
+  final letters = lettersController.text.trim();
+  final numbers = numbersController.text.trim();
+
+  if (letters.isEmpty || numbers.isEmpty) {
+    setState(() {
+      searchMessage = isArabic
+          ? 'من فضلك أدخل حروف وأرقام اللوحة.'
+          : 'Please enter both plate letters and numbers.';
+      foundStudent = null;
+    });
+    return;
+  }
+
+  setState(() {
+    isSearching = true;
+    searchMessage = null;
+    foundStudent = null;
+  });
+
+  try {
+    final plate = '$letters$numbers';
+    print('SEARCH BUTTON PRESSED');
+    print('CALLING SUPABASE SERVICE NOW');
+
+    final result = await SupabaseService.searchVehicle(plate);
+
+    if (!mounted) return;
+
+    final student = result == null
+        ? null
+        : Student(id: '', plate: result['plate'] as String);
+
+    setState(() {
+      foundStudent = student;
+      searchMessage = student == null
+          ? (isArabic
+              ? 'لم يتم العثور على سيارة بهذه اللوحة.'
+              : 'No vehicle found with this plate.')
+          : (isArabic
+              ? 'تم العثور على السيارة!'
+              : 'Vehicle found!');
+      isSearching = false;
+    });
+  } catch (error) {
+    if (!mounted) return;
+
+    setState(() {
+      searchMessage = isArabic
+          ? 'حدث خطأ أثناء البحث.'
+          : 'An error occurred while searching.';
+      isSearching = false;
+    });
+  }
+}
+
+============================================================================
+main.dart — openChatWithOwner()
+============================================================================
+
+// main.dart — _HomeScreenState.openChatWithOwner()
+Future<void> openChatWithOwner() async {
+  if (foundStudent == null) return;
+
+  try {
+    final conversationId =
+        await SupabaseService.startConversation(foundStudent!.plate);
+
+    if (!mounted) return;
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ChatScreen(
+          ownerName: isArabic ? 'مالك السيارة' : 'Vehicle Owner',
+          isArabic: isArabic,
+          conversationId: conversationId,
+          isRequester: true,
+        ),
+      ),
+    );
+  } catch (error) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isArabic
+              ? 'تعذر بدء المحادثة. قد تكون هذه سيارتك.'
+              : 'Could not start chat. This may be your own vehicle.',
+        ),
+      ),
+    );
+  }
+}
+
+============================================================================
+main.dart — vehicle search form and search-result/chat UI
+============================================================================
+
+// main.dart — HomeScreen: vehicle search form and result/chat action
+// Place this inside the HomeScreen ListView children.
+Text(
+  isArabic ? 'ابحث عن سيارة' : 'Find a Vehicle',
+  style: const TextStyle(
+    fontSize: 25,
+    fontWeight: FontWeight.bold,
+  ),
+),
+const SizedBox(height: 8),
+Text(
+  isArabic
+      ? 'أدخل رقم لوحة السيارة للبحث عن صاحبها.'
+      : 'Enter the vehicle plate to search for its owner.',
+),
+const SizedBox(height: 25),
+Card(
+  child: Padding(
+    padding: const EdgeInsets.all(20),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(isArabic ? 'حروف اللوحة' : 'Plate Letters'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: lettersController,
+          textAlign: TextAlign.center,
+          textDirection: TextDirection.rtl,
+          decoration: InputDecoration(
+            hintText: 'مثال: س م ن',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 18),
+        Text(isArabic ? 'أرقام اللوحة' : 'Plate Numbers'),
+        const SizedBox(height: 8),
+        TextField(
+          controller: numbersController,
+          keyboardType: TextInputType.number,
+          textAlign: TextAlign.center,
+          decoration: InputDecoration(
+            hintText: isArabic ? 'مثال: ١٢٣٤' : 'Example: 1234',
+            border: const OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 22),
+        ElevatedButton.icon(
+          onPressed: isSearching ? null : searchVehicle,
+          icon: const Icon(Icons.search),
+          label: Text(isArabic ? 'بحث' : 'Search'),
+        ),
+      ],
+    ),
+  ),
+),
+const SizedBox(height: 20),
+if (isSearching)
+  const Center(child: CircularProgressIndicator()),
+if (searchMessage != null)
+  Card(
+    child: Padding(
+      padding: const EdgeInsets.all(18),
+      child: Column(
+        children: [
+          Icon(
+            foundStudent == null
+                ? Icons.info_outline
+                : Icons.check_circle_outline,
+            size: 40,
+          ),
+          const SizedBox(height: 10),
+          Text(
+            searchMessage!,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          if (foundStudent != null) ...[
+            const SizedBox(height: 15),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: openChatWithOwner,
+                icon: const Icon(Icons.chat),
+                label: Text(
+                  isArabic
+                      ? 'محادثة مالك السيارة'
+                      : 'Chat with Owner',
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    ),
+  ),
+
+============================================================================
+chat_screen.dart — complete ChatScreen
+============================================================================
+
+import 'package:flutter/material.dart';
+import 'supabase_service.dart';
+
+class ChatScreen extends StatefulWidget {
+  final String ownerName;
+  final bool isArabic;
+  final String conversationId;
+  final bool isRequester;
+
+  const ChatScreen({
+    super.key,
+    required this.ownerName,
+    required this.isArabic,
+    required this.conversationId,
+    required this.isRequester,
+  });
+
+  @override
+  State<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends State<ChatScreen> {
+  final TextEditingController messageController =
+      TextEditingController();
+
+  late final Stream<List<Map<String, dynamic>>> messagesStream;
+
+  bool isSending = false;
+
+  @override
+  void initState() {
+    super.initState();
+
+    messagesStream = SupabaseService.watchMessages(
+      widget.conversationId,
+    );
+  }
+
+  Future<void> sendMessage() async {
+    final text = messageController.text.trim();
+
+    if (text.isEmpty || isSending) return;
+
+    setState(() {
+      isSending = true;
+    });
+
+    try {
+      await SupabaseService.sendMessage(
+        conversationId: widget.conversationId,
+        message: text,
+      );
+
+      messageController.clear();
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            widget.isArabic
+                ? 'تعذر إرسال الرسالة: $error'
+                : 'Could not send message: $error',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isSending = false;
+        });
+      }
+    }
+  }
+
+  String formatTime(dynamic value) {
+    final date = DateTime.tryParse(value.toString());
+
+    if (date == null) return '';
+
+    final localDate = date.toLocal();
+
+    final hour = localDate.hour % 12 == 0
+        ? 12
+        : localDate.hour % 12;
+
+    final minute =
+        localDate.minute.toString().padLeft(2, '0');
+
+    final period = localDate.hour >= 12 ? 'PM' : 'AM';
+
+    return '$hour:$minute $period';
+  }
+
+  @override
+  void dispose() {
+    messageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isArabic = widget.isArabic;
+    final colors = Theme.of(context).colorScheme;
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.ownerName),
+            Text(
+              isArabic ? 'محادثة' : 'Chat',
+              style: const TextStyle(fontSize: 12),
+            ),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: StreamBuilder<List<Map<String, dynamic>>>(
+              stream: messagesStream,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        isArabic
+                            ? 'حدث خطأ أثناء تحميل الرسائل'
+                            : 'Error loading messages: ${snapshot.error}',
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
+
+                if (snapshot.connectionState ==
+                        ConnectionState.waiting &&
+                    !snapshot.hasData) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
+
+                final messages = snapshot.data ?? [];
+
+                if (messages.isEmpty) {
+                  return Center(
+                    child: Text(
+                      isArabic
+                          ? 'ابدأ المحادثة الآن!'
+                          : 'Start the conversation!',
+                    ),
+                  );
+                }
+
+                return ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: messages.length,
+                  itemBuilder: (context, index) {
+                    final message = messages[index];
+
+                    final senderIsRequester =
+                        message['sender_is_requester'] == true;
+
+                    final isMe = widget.isRequester
+                        ? senderIsRequester
+                        : !senderIsRequester;
+
+                    return Align(
+                      alignment: isMe
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: Container(
+                        margin:
+                            const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        constraints: BoxConstraints(
+                          maxWidth:
+                              MediaQuery.of(context).size.width *
+                                  0.75,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isMe
+                              ? colors.primary
+                              : colors.surfaceContainerHighest,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          crossAxisAlignment:
+                              CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              message['body'] as String,
+                              style: TextStyle(
+                                color: isMe
+                                    ? colors.onPrimary
+                                    : colors.onSurface,
+                                fontSize: 15,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              formatTime(message['created_at']),
+                              style: TextStyle(
+                                color: isMe
+                                    ? colors.onPrimary.withValues(
+                                        alpha: 0.7,
+                                      )
+                                    : colors.onSurface.withValues(
+                                        alpha: 0.6,
+                                      ),
+                                fontSize: 10,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
+            ),
+          ),
+          SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: messageController,
+                      textDirection: isArabic
+                          ? TextDirection.rtl
+                          : TextDirection.ltr,
+                      minLines: 1,
+                      maxLines: 4,
+                      maxLength: 2000,
+                      decoration: InputDecoration(
+                        counterText: '',
+                        hintText: isArabic
+                            ? 'اكتب رسالة...'
+                            : 'Type a message...',
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(25),
+                        ),
+                        contentPadding:
+                            const EdgeInsets.symmetric(
+                          horizontal: 18,
+                          vertical: 12,
+                        ),
+                      ),
+                      onSubmitted: (_) => sendMessage(),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton.filled(
+                    onPressed:
+                        isSending ? null : sendMessage,
+                    icon: isSending
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          )
+                        : const Icon(Icons.send),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+============================================================================
+inbox_screen.dart — complete InboxScreen
+============================================================================
+
+import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+import 'supabase_service.dart';
+import 'chat_screen.dart';
+
+class InboxScreen extends StatefulWidget {
+  final bool isArabic;
+
+  const InboxScreen({
+    super.key,
+    required this.isArabic,
+  });
+
+  @override
+  State<InboxScreen> createState() => _InboxScreenState();
+}
+
+class _InboxScreenState extends State<InboxScreen> {
+  late Future<List<Map<String, dynamic>>> conversationsFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    loadConversations();
+  }
+
+  void loadConversations() {
+    conversationsFuture = SupabaseService.getMyConversations();
+  }
+
+  Future<void> refreshInbox() async {
+    setState(() {
+      loadConversations();
+    });
+
+    await conversationsFuture;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = Supabase.instance.client.auth.currentUser;
+
+    return Directionality(
+      textDirection:
+          widget.isArabic ? TextDirection.rtl : TextDirection.ltr,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.isArabic ? 'رسائلي' : 'My Inbox'),
+        ),
+        body: user == null
+            ? Center(
+                child: Text(
+                  widget.isArabic
+                      ? 'يرجى تسجيل الدخول.'
+                      : 'Please log in.',
+                ),
+              )
+            : FutureBuilder<List<Map<String, dynamic>>>(
+                future: conversationsFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.connectionState ==
+                      ConnectionState.waiting) {
+                    return const Center(
+                      child: CircularProgressIndicator(),
+                    );
+                  }
+
+                  if (snapshot.hasError) {
+                    return Center(
+                      child: Text(
+                        widget.isArabic
+                            ? 'تعذر تحميل المحادثات: ${snapshot.error}'
+                            : 'Could not load conversations: ${snapshot.error}',
+                        textAlign: TextAlign.center,
+                      ),
+                    );
+                  }
+
+                  final conversations = snapshot.data ?? [];
+
+                  if (conversations.isEmpty) {
+                    return Center(
+                      child: Text(
+                        widget.isArabic
+                            ? 'لا توجد محادثات حتى الآن.'
+                            : 'No conversations yet.',
+                      ),
+                    );
+                  }
+
+                  return RefreshIndicator(
+                    onRefresh: refreshInbox,
+                    child: ListView.builder(
+                      itemCount: conversations.length,
+                      itemBuilder: (context, index) {
+                        final conversation = conversations[index];
+
+                        final isRequester =
+                            conversation['requester_uid'] == user.id;
+
+                        final plate =
+                            conversation['vehicle_plate'] as String? ?? '';
+
+                        return Card(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
+                          child: ListTile(
+                            leading: const CircleAvatar(
+                              child: Icon(Icons.chat),
+                            ),
+                            title: Text(
+                              widget.isArabic
+                                  ? 'لوحة السيارة: $plate'
+                                  : 'Vehicle plate: $plate',
+                            ),
+                            subtitle: Text(
+                              isRequester
+                                  ? (widget.isArabic
+                                      ? 'محادثة بدأت بواسطتك'
+                                      : 'Started by you')
+                                  : (widget.isArabic
+                                      ? 'شخص تواصل مع سيارتك'
+                                      : 'Someone contacted your vehicle'),
+                            ),
+                            trailing: const Icon(Icons.chevron_right),
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) => ChatScreen(
+                                    ownerName: plate,
+                                    isArabic: widget.isArabic,
+                                    conversationId:
+                                        conversation['id'].toString(),
+                                    isRequester: isRequester,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+      ),
+    );
+  }
+}
