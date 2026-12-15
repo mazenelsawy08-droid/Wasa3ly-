@@ -1,8 +1,8 @@
 
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
 import 'database_helper.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class LoginScreen extends StatefulWidget {
   final VoidCallback toggleTheme;
@@ -60,13 +60,10 @@ class _LoginScreenState extends State<LoginScreen> {
         return;
       }
 
-      final tokenResult = await user.getIdTokenResult(true);
-      print('========== LOGIN ROLE CHECK ==========');
-      print('FIREBASE ROLE CLAIM: ${tokenResult.claims?['role']}');
-      print('========== LOGIN ROLE CHECK END ==========');
+    
 
-      final student =
-          await DatabaseHelper.instance.getStudentByUid(user.uid);
+     final student =
+    await DatabaseHelper.instance.getStudentByUid(user.id);
 
       if (!mounted) return;
 

@@ -1,7 +1,6 @@
 
 import 'package:flutter/material.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'supabase_service.dart';
 import 'chat_screen.dart';
 
@@ -40,7 +39,7 @@ class _InboxScreenState extends State<InboxScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = Supabase.instance.client.auth.currentUser;
 
     return Directionality(
       textDirection:
@@ -98,7 +97,7 @@ class _InboxScreenState extends State<InboxScreen> {
                         final conversation = conversations[index];
 
                         final isRequester =
-                            conversation['requester_uid'] == user.uid;
+                            conversation['requester_uid'] == user.id;
 
                         final plate =
                             conversation['vehicle_plate'] as String? ?? '';

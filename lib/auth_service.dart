@@ -1,19 +1,19 @@
 
-import 'package:firebase_auth/firebase_auth.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class AuthService {
-  final FirebaseAuth auth = FirebaseAuth.instance;
+  final SupabaseClient auth = Supabase.instance.client;
 
   // Register a new user
   Future<User?> register(String email, String password) async {
     try {
-      UserCredential result = await auth.createUserWithEmailAndPassword(
+      final result = await auth.auth.signUp(
         email: email,
         password: password,
       );
 
       return result.user;
-    } on FirebaseAuthException catch (e) {
+    } on AuthException catch (e) {
       print('Registration error: ${e.message}');
       rethrow;
     }
@@ -22,13 +22,13 @@ class AuthService {
   // Log in an existing user
   Future<User?> login(String email, String password) async {
     try {
-      UserCredential result = await auth.signInWithEmailAndPassword(
+      final result = await auth.auth.signInWithPassword(
         email: email,
         password: password,
       );
 
       return result.user;
-    } on FirebaseAuthException catch (e) {
+    } on AuthException catch (e) {
       print('Login error: ${e.message}');
       return null;
     }
@@ -36,6 +36,6 @@ class AuthService {
 
   // Log out the current user
   Future<void> logout() async {
-    await auth.signOut();
+    await auth.auth.signOut();
   }
 }

@@ -130,7 +130,7 @@ Future<Database> _initDatabase() async {
     return Student.fromMap(result.first);
   }
 
-  // Find one vehicle using Firebase UID
+  // Find one vehicle using Supabase user ID
   Future<Student?> getStudentByUid(String uid) async {
     final db = await database;
 
